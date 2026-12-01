@@ -188,7 +188,7 @@ let tkEls=[]; // per player array of token divs
 let forcedRoll=null; // debug/testing hook
 const Q=()=>window.__QUICK===true;
 
-function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));document.getElementById(id).classList.add('on');window.scrollTo(0,0);}
+function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));document.getElementById(id).classList.add('on');window.scrollTo(0,0);if(typeof music==='function')music(id!=='scr-game');}
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,1600);}
 function buzz(){if(SET.vib&&navigator.vibrate)try{navigator.vibrate(25);}catch(e){}}
 
@@ -208,6 +208,7 @@ function startGame(colors,bots){
   show('scr-game');
   updateTurn('ROLL THE DICE');
   buzz();
+  SFX.turn();
   render();
   maybeBot();
 }
@@ -289,6 +290,7 @@ function updateTurn(msg){
 
 function doRoll(){
   if(!G||G.over||G.phase!=='roll'||curP().bot)return;
+  SFX.roll();
   G.phase='rolling';diceEl.classList.add('off');
   const fin=()=>{const v=forcedRoll!=null?forcedRoll:(1+Math.floor(Math.random()*6));forcedRoll=null;onRoll(v);};
   if(Q()){fin();return;}
@@ -326,7 +328,7 @@ function onTokenTap(pi,ti){
   if(t===-1)t=0;else t+=G.roll;
   p.tokens[ti]=t;
   let extra=(G.roll===6),msg=null;
-  if(t===56){extra=true;msg='HOME!';}
+  if(t===56){extra=true;msg='HOME!';SFX.home();}
   // capture
   if(t<=50){
     const idx=(START_IDX[p.color]+t)%52;
@@ -335,17 +337,19 @@ function onTokenTap(pi,ti){
         if(opi===G.cur)return;
         op.tokens.forEach((ot,oti)=>{
           if(ot>=0&&ot<=50&&(START_IDX[op.color]+ot)%52===idx){
-            op.tokens[oti]=-1;extra=true;msg='CAPTURE!';
+            op.tokens[oti]=-1;extra=true;msg='CAPTURE!';SFX.capture();
           }
         });
       });
     }
   }
+  if(!msg)SFX.move();
   G.phase='anim';
   render();
   const resolve=()=>{
     if(p.tokens.every(x=>x===56)){
       G.over=true;
+      SFX.win();
       const w=document.getElementById('win');
       document.getElementById('win-t').innerHTML='<span style="color:var(--'+p.color+')">'+COLNAME[p.color]+'</span> WINS';
       w.style.display='flex';
@@ -367,9 +371,40 @@ function nextTurn(){
   renderChips();
   updateTurn('ROLL THE DICE');
   buzz();
+  SFX.turn();
   render();
   maybeBot();
 }
+
+// ---------- sound ----------
+const AC=window.AudioContext||window.webkitAudioContext;let ac=null;
+function audio(){if(!ac)ac=new AC();if(ac.state==='suspended')ac.resume();return ac;}
+function beep(f,d,type,v,t){type=type||'square';v=v==null?.13:v;t=t||0;
+  try{const a=audio(),o=a.createOscillator(),g=a.createGain();
+  o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(v,a.currentTime+t);
+  g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t+d);
+  o.connect(g);g.connect(a.destination);o.start(a.currentTime+t);o.stop(a.currentTime+t+d);}catch(e){}}
+const SFX={
+  roll(){if(!SET.fx)return;[0,.06,.12,.18,.24].forEach(t=>beep(200+Math.random()*120,.05,'square',.11,t));},
+  move(){if(!SET.fx)return;beep(330,.06);beep(440,.06,'square',.09,.06);},
+  capture(){if(!SET.fx)return;beep(520,.09,'sawtooth',.15);beep(310,.12,'sawtooth',.15,.09);beep(150,.18,'sawtooth',.15,.2);},
+  home(){if(!SET.fx)return;[523,659,784].forEach((f,i)=>beep(f,.11,'square',.13,i*.08));},
+  win(){if(!SET.fx)return;[523,659,784,1046,784,1046,1318].forEach((f,i)=>beep(f,.15,'square',.14,i*.11));},
+  turn(){if(!SET.fx)return;beep(880,.05,'square',.08);}
+};
+let musT=null,musI=0;
+const BASS=[110,0,110,165,0,110,0,98,0,98,147,0,131,0,123,0];
+function mbeep(f,d,v){try{const a=audio(),o=a.createOscillator(),g=a.createGain();
+  o.type='square';o.frequency.value=f;
+  g.gain.setValueAtTime(v,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);
+  o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d);}catch(e){}}
+function music(on){
+  if(on&&SET.music&&!musT){try{audio();}catch(e){}
+    musT=setInterval(()=>{const f=BASS[musI++%BASS.length];if(f)mbeep(f,.17,.045);},200);
+  }else if(!on&&musT){clearInterval(musT);musT=null;}
+}
+function inMenu(){return!document.getElementById('scr-game').classList.contains('on');}
 
 // ---------- bots ----------
 let botTimer=null;
@@ -381,6 +416,7 @@ function maybeBot(){
     updateTurn('THINKING...');
     botTimer=setTimeout(()=>{if(!isBotTurn()||G.phase!=='roll')return;
       const fin=()=>{const v=forcedRoll!=null?forcedRoll:(1+Math.floor(Math.random()*6));forcedRoll=null;onRoll(v);};
+      SFX.roll();
       if(Q()){fin();}else{
         G.phase='rolling';diceEl.classList.add('off');
         let n=0;const iv=setInterval(()=>{setDiceFace(1+Math.floor(Math.random()*6));if(++n>=8){clearInterval(iv);fin();}},70);
@@ -451,7 +487,7 @@ document.getElementById('b-rematch').addEventListener('click',()=>{document.getE
 document.querySelectorAll('.tgl').forEach(t=>{
   const k=t.dataset.set;
   t.classList.toggle('on',!!SET[k]);
-  t.addEventListener('click',()=>{SET[k]=!SET[k];t.classList.toggle('on',SET[k]);saveSet();});
+  t.addEventListener('click',()=>{SET[k]=!SET[k];t.classList.toggle('on',SET[k]);saveSet();if(k==='music')music(SET.music&&inMenu());if(k==='fx'&&SET.fx)SFX.turn();});
 });
 document.querySelectorAll('.sel').forEach(s=>{
   const k=s.dataset.set,u=s.querySelector('u');
