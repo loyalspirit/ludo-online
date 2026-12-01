@@ -71,6 +71,10 @@ h1 i{font-style:normal;color:var(--red)}
 .tgl.on .knob{left:29px;background:var(--red)}
 .sel{display:flex;align-items:center;gap:12px;font-family:"VT323",monospace;font-size:20px;color:var(--text);letter-spacing:2px;cursor:pointer}
 .sel b{color:var(--red);font-weight:400;font-size:23px}
+#joincode{width:100%;font-family:"VT323",monospace;font-size:30px;letter-spacing:10px;text-align:center;color:var(--text);background:#0b0b0e;border:none;border-radius:6px;padding:12px;box-shadow:inset 2px 2px 0 rgba(0,0,0,.6),0 0 0 1px var(--line);text-transform:uppercase}
+.rlab{font-family:"VT323",monospace;font-size:15px;letter-spacing:3px;color:var(--dim)}
+.rcode{font-family:"VT323",monospace;font-size:56px;letter-spacing:14px;color:var(--red);margin:8px 0;text-shadow:0 0 18px rgba(179,36,48,.4)}
+.rwait{font-family:"VT323",monospace;font-size:16px;letter-spacing:3px;color:var(--dim)}
 /* toast */
 #toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#141419;color:var(--text);font-family:"VT323",monospace;font-size:18px;letter-spacing:3px;padding:10px 18px;border-radius:6px;box-shadow:4px 4px 0 rgba(0,0,0,.5),0 0 0 1px var(--red);opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 /* win overlay */
@@ -110,6 +114,25 @@ h1 i{font-style:normal;color:var(--red)}
     <div class="row"><div><div class="lab">BOT DIFFICULTY</div></div><div class="sel" data-set="bot"><b>&lsaquo;</b><u>NORMAL</u><b>&rsaquo;</b></div></div>
     <div class="row"><div><div class="lab">BOARD LOOK</div></div><div class="sel" data-set="look"><b>&lsaquo;</b><u>GOTHIC PIXEL</u><b>&rsaquo;</b></div></div>
   </div>
+</div>
+
+<div id="scr-online" class="scr">
+  <div class="shead"><button class="back" data-back="menu">&lsaquo; BACK</button><div class="stitle">ONLINE</div></div>
+  <div class="btns" id="ol-btns">
+    <button class="mbtn primary" id="b-create"><em>CREATE ROOM</em><span>get a code, send it to your friend</span></button>
+    <button class="mbtn" id="b-joinbtn">JOIN ROOM<span>enter your friend's code</span></button>
+  </div>
+  <div id="joinbox" style="display:none;margin-top:24px;width:100%;max-width:340px;padding:0 20px">
+    <input id="joincode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+    <button class="mbtn primary" id="b-join" style="width:100%;margin-top:12px;align-items:center;text-align:center"><em>JOIN</em></button>
+  </div>
+  <div id="roomview" style="display:none;margin-top:26px;text-align:center">
+    <div class="rlab">SEND THIS CODE TO YOUR FRIEND</div>
+    <div class="rcode" id="rcode"></div>
+    <div class="rwait" id="rwait">waiting for friend...</div>
+    <button class="mbtn ghost" id="b-cancelroom" style="margin:18px auto 0">CANCEL</button>
+  </div>
+  <div id="ol-status" class="rwait" style="margin-top:18px"></div>
 </div>
 
 <div id="scr-game" class="scr">
@@ -192,8 +215,7 @@ function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.remov
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,1600);}
 function buzz(){if(SET.vib&&navigator.vibrate)try{navigator.vibrate(25);}catch(e){}}
 
-function startGame(colors,bots){
-  G={players:colors.map((c,i)=>({color:c,tokens:[-1,-1,-1,-1],bot:!!(bots&&bots[i])})),cur:0,phase:'roll',roll:null,sixes:0,over:false};
+function makeTokens(){
   tkEls.forEach(arr=>arr.forEach(e=>e.remove()));
   tkEls=G.players.map((p,pi)=>p.tokens.map((t,ti)=>{
     const e=document.createElement('div');
@@ -203,6 +225,10 @@ function startGame(colors,bots){
     board.appendChild(e);
     return e;
   }));
+}
+function startGame(colors,bots){
+  G={players:colors.map((c,i)=>({color:c,tokens:[-1,-1,-1,-1],bot:!!(bots&&bots[i])})),cur:0,phase:'roll',roll:null,sixes:0,over:false};
+  makeTokens();
   renderChips();
   setDiceFace(6);diceEl.classList.remove('off');
   show('scr-game');
@@ -218,7 +244,9 @@ function renderChips(){
   G.players.forEach((p,i)=>{
     const s=document.createElement('span');
     s.className='chip'+(i===G.cur?' act':'');
-    s.innerHTML='<i style="color:var(--'+p.color+')">&#9632;</i>'+(p.bot?'BOT':'P'+(i+1));
+    let lab=p.bot?'BOT':'P'+(i+1);
+    if(NET.on)lab=(NET.host?(i===0):(i===1))?'YOU':'FRIEND';
+    s.innerHTML='<i style="color:var(--'+p.color+')">&#9632;</i>'+lab;
     chipsEl.appendChild(s);
   });
 }
@@ -245,6 +273,7 @@ function cellOf(color,p,ti){
 
 function render(){
   if(!G)return;
+  netSync();
   // group tokens by cell key to stack
   const groups={};
   const items=[];
@@ -265,9 +294,10 @@ function render(){
     }else e.classList.remove('tiny');
     e.style.left=x+'%';e.style.top=y+'%';e.style.width=sz+'%';
     e.style.transform='translate(-50%,-50%)';
-    const movable=G.phase==='move'&&it.pi===G.cur&&isMovable(it.ti);
+    const movable=G.phase==='move'&&it.pi===G.cur&&isMovable(it.ti)&&(!NET.on||(NET.host?G.cur===0:myTurnNet()));
     e.classList.toggle('can',movable);
   });
+  if(NET.on){netLabel();diceGate();}
 }
 
 function isMovable(ti){
@@ -288,8 +318,9 @@ function updateTurn(msg){
   turnEl.innerHTML='<b style="color:var(--'+p.color+')">P'+(G.cur+1)+' &middot; '+COLNAME[p.color]+'</b>&nbsp;&nbsp;'+msg;
 }
 
-function doRoll(){
+function doRoll(fromNet){
   if(!G||G.over||G.phase!=='roll'||curP().bot)return;
+  if(NET.on&&!fromNet){if(!myTurnNet())return;if(!NET.host){netSend({t:'roll'});return;}}
   SFX.roll();
   G.phase='rolling';diceEl.classList.add('off');
   const fin=()=>{const v=forcedRoll!=null?forcedRoll:(1+Math.floor(Math.random()*6));forcedRoll=null;onRoll(v);};
@@ -321,7 +352,9 @@ function onRoll(v){
   maybeBot();
 }
 
-function onTokenTap(pi,ti){
+function onTokenTap(pi,ti,fromNet){
+  if(NET.on&&!NET.host){if(G&&!G.over&&G.phase==='move'&&myTurnNet())netSend({t:'pick',i:ti});return;}
+  if(!fromNet&&NET.on&&NET.host&&G.cur===1)return;
   if(!G||G.over||G.phase!=='move'||pi!==G.cur||!isMovable(ti))return;
   const p=curP();
   let t=p.tokens[ti];
@@ -351,7 +384,8 @@ function onTokenTap(pi,ti){
       G.over=true;
       SFX.win();
       const w=document.getElementById('win');
-      document.getElementById('win-t').innerHTML='<span style="color:var(--'+p.color+')">'+COLNAME[p.color]+'</span> WINS';
+      if(NET.on){document.getElementById('win-t').innerHTML=(p.color===myColor())?'<span style="color:var(--'+p.color+')">YOU</span> WIN':'YOU LOSE';}
+      else{document.getElementById('win-t').innerHTML='<span style="color:var(--'+p.color+')">'+COLNAME[p.color]+'</span> WINS';}
       w.style.display='flex';
       return;
     }
@@ -466,13 +500,138 @@ function botPick(){
   return (out.length?out:movable)[0].ti;
 }
 
+// ---------- online (MQTT over public brokers, host-authoritative) ----------
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const MQC=['https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js','https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js'];
+const CID=Math.random().toString(36).slice(2,8);
+let clients=[],topic='',seenIds=new Set();
+let NET={on:false,host:false,conn:false,lastPeer:0,peerId:null,hb:null,wd:null};
+function loadMqtt(i,done){if(window.mqtt)return done(true);if(i>=MQC.length)return done(false);const sc=document.createElement('script');sc.src=MQC[i];sc.onload=()=>done(!!window.mqtt);sc.onerror=()=>loadMqtt(i+1,done);document.head.appendChild(sc);}
+function netSend(o){o.f=CID;o.id=Math.random().toString(36).slice(2,8);const st=JSON.stringify(o);clients.forEach(c=>{try{if(c.connected)c.publish(topic,st,{qos:0});}catch(e){}});}
+function snap(){return{players:G.players.map(p=>({color:p.color,tokens:p.tokens.slice()})),cur:G.cur,phase:G.phase,roll:G.roll,sixes:G.sixes,over:G.over,win:G.over?G.players[G.cur].color:null};}
+function netSync(){if(NET.on&&NET.host&&G)netSend({t:'state',g:snap()});}
+function myColor(){return NET.host?'red':'yellow';}
+function myTurnNet(){return G&&(NET.host?G.cur===0:G.cur===1);}
+function leaveNet(){
+  try{if(NET.on&&NET.conn)netSend({t:'leave'});}catch(e){}
+  const cs=clients;clients=[];setTimeout(()=>{cs.forEach(c=>{try{c.end(true)}catch(e){}})},250);
+  if(NET.hb)clearInterval(NET.hb);if(NET.wd)clearInterval(NET.wd);
+  NET={on:false,host:false,conn:false,lastPeer:0,peerId:null,hb:null,wd:null};
+}
+function netTimers(){
+  if(NET.hb)clearInterval(NET.hb);if(NET.wd)clearInterval(NET.wd);
+  NET.hb=setInterval(()=>{try{if(NET.on&&NET.conn)netSend({t:'hb'});}catch(e){}},3000);
+  NET.wd=setInterval(()=>{
+    try{
+      if(NET.on&&NET.conn&&G&&!G.over&&Date.now()-NET.lastPeer>30000)peerLeft();
+    }catch(e){}
+  },2000);
+}
+function peerLeft(){
+  if(!NET.on)return;
+  const wasInGame=G!=null;
+  leaveNet();
+  if(G)G.over=true;
+  const w=document.getElementById('win');
+  document.getElementById('win-t').textContent='FRIEND LEFT';
+  document.getElementById('b-rematch').style.display='none';
+  w.style.display='flex';
+}
+function connectNet(code,onReady){
+  const wasHost=NET.host;
+  leaveNet();NET.on=true;NET.host=wasHost;NET.lastPeer=Date.now();
+  topic='spirit-ludo-v1/'+code;
+  loadMqtt(0,ok=>{
+    if(!ok){document.getElementById('ol-status').textContent='could not connect - check internet';NET.on=false;return;}
+    let ready=false;
+    BROKERS.forEach(u=>{
+      const c=mqtt.connect(u,{clientId:'lu'+CID+Math.random().toString(36).slice(2,5),connectTimeout:10000,reconnectPeriod:2500,keepalive:30,clean:true});
+      c.on('connect',()=>{c.subscribe(topic,{qos:0},()=>{
+        if(!ready){ready=true;onReady();}
+        // heal after any (re)connect
+        if(NET.on){if(!NET.host)netSend({t:'hello'});else if(NET.peerId)netSync();}
+      });});
+      c.on('message',(t,m)=>{try{onNet(JSON.parse(m.toString()));}catch(e){}});
+      c.on('error',()=>{});
+      clients.push(c);
+    });
+  });
+}
+function onNet(m){
+  if(m.f===CID||seenIds.has(m.id))return;seenIds.add(m.id);if(seenIds.size>4000)seenIds.clear();
+  NET.lastPeer=Date.now();
+  if(m.t==='hello'&&NET.host&&NET.on){
+    if(!NET.peerId){NET.peerId=m.f;NET.conn=true;startOnlineGame();}
+    else if(m.f===NET.peerId){netSync();}
+    else{NET.peerId=m.f;NET.conn=true;netSync();}  // rejoin with a fresh client id
+    return;
+  }
+  if(!NET.on)return;
+  if(m.t==='state'&&!NET.host){applyNet(m.g);return;}
+  if(m.t==='roll'&&NET.host&&G&&!G.over&&G.phase==='roll'&&G.cur===1){doRoll(true);return;}
+  if(m.t==='pick'&&NET.host&&G&&!G.over&&G.phase==='move'&&G.cur===1){onTokenTap(1,m.i,true);return;}
+  if(m.t==='leave'){peerLeft();return;}
+  if(m.t==='full'&&!NET.host){document.getElementById('ol-status').textContent='room is full';leaveNet();show('scr-online');}
+}
+function startOnlineGame(){
+  document.getElementById('roomview').style.display='none';
+  document.getElementById('b-rematch').style.display='none';
+  startGame(['red','yellow'],[false,false]);
+}
+function applyNet(g){
+  const first=!G;
+  const newRoll=!first&&g.roll!==G.roll&&g.roll!=null;
+  G={players:g.players.map(p=>({color:p.color,tokens:p.tokens.slice(),bot:false})),cur:g.cur,phase:g.phase,roll:g.roll,sixes:g.sixes,over:g.over};
+  if(first){show('scr-game');NET.conn=true;makeTokens();}
+  if(newRoll){SFX.roll();}
+  if(g.roll!=null)setDiceFace(g.roll);
+  diceEl.classList.toggle('off',!(g.phase==='roll'&&myTurnNet()));
+  renderChips();render();netLabel();
+  if(g.over){
+    const w=document.getElementById('win');
+    document.getElementById('b-rematch').style.display='none';
+    document.getElementById('win-t').innerHTML=(g.win===myColor())?'<span style="color:var(--'+g.win+')">YOU</span> WIN':'YOU LOSE';
+    if(w.style.display!=='flex'){w.style.display='flex';SFX.win();}
+  }
+}
+function diceGate(){if(NET.on)diceEl.classList.toggle('off',!(G&&G.phase==='roll'&&myTurnNet()));}
+function netLabel(){
+  if(!NET.on||!G||G.over)return;
+  const mine=myTurnNet();
+  const who=NET.host?('P1 &middot; RED'):('P2 &middot; '+COLNAME[curP().color]);
+  let msg;
+  if(mine)msg=G.phase==='roll'?'YOUR TURN - ROLL THE DICE':G.phase==='move'?'YOUR TURN - PICK A PIECE':'';
+  else msg=G.phase==='roll'?"FRIEND'S TURN":G.phase==='move'?'FRIEND IS MOVING':'';
+  const p=curP();
+  turnEl.innerHTML='<b style="color:var(--'+p.color+')">'+COLNAME[p.color]+'</b>&nbsp;&nbsp;'+msg;
+}
+
 // ---------- wiring ----------
-diceEl.addEventListener('click',doRoll);
+diceEl.addEventListener('click',()=>doRoll());
 document.getElementById('b-same').addEventListener('click',()=>{setupMode='same';document.getElementById('setup-title').textContent='SAME PHONE';show('scr-setup');});
-document.getElementById('b-online').addEventListener('click',()=>toast('COMING SOON'));
+document.getElementById('b-online').addEventListener('click',()=>{document.getElementById('ol-btns').style.display='flex';document.getElementById('joinbox').style.display='none';document.getElementById('roomview').style.display='none';document.getElementById('ol-status').textContent='';show('scr-online');});
+document.getElementById('b-joinbtn').addEventListener('click',()=>{document.getElementById('joinbox').style.display='block';document.getElementById('ol-btns').style.display='none';});
+document.getElementById('b-create').addEventListener('click',()=>{
+  const CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let code='';for(let i=0;i<4;i++)code+=CH[Math.floor(Math.random()*CH.length)];
+  NET.host=true;NET.on=true;
+  document.getElementById('rcode').textContent=code;
+  document.getElementById('ol-btns').style.display='none';document.getElementById('roomview').style.display='block';
+  document.getElementById('rwait').textContent='connecting...';
+  connectNet(code,()=>{document.getElementById('rwait').textContent='waiting for friend...';});
+  netTimers();
+});
+document.getElementById('b-join').addEventListener('click',()=>{
+  const code=document.getElementById('joincode').value.trim().toUpperCase();
+  if(code.length!==4){toast('ENTER THE 4-LETTER CODE');return;}
+  NET.host=false;NET.on=true;
+  document.getElementById('ol-status').textContent='joining...';
+  connectNet(code,()=>{netSend({t:'hello'});document.getElementById('ol-status').textContent='joining... (if nothing happens, check the code)';});
+  netTimers();
+});
+document.getElementById('b-cancelroom').addEventListener('click',()=>{leaveNet();show('scr-online');document.getElementById('roomview').style.display='none';document.getElementById('ol-btns').style.display='flex';});
 document.getElementById('b-bots').addEventListener('click',()=>{setupMode='bots';document.getElementById('setup-title').textContent='VS BOTS - '+SET.bot;show('scr-setup');});
 document.getElementById('b-settings').addEventListener('click',()=>show('scr-settings'));
-document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>show('scr-'+b.dataset.back)));
+document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>{if(NET.on)leaveNet();show('scr-'+b.dataset.back)}));
 let setupMode='same';
 document.querySelectorAll('#scr-setup [data-n]').forEach(b=>b.addEventListener('click',()=>{
   const n=+b.dataset.n;
@@ -480,7 +639,7 @@ document.querySelectorAll('#scr-setup [data-n]').forEach(b=>b.addEventListener('
   const bots=colors.map((_,i)=>setupMode==='bots'&&i>0);
   startGame(colors,bots);
 }));
-document.getElementById('quit').addEventListener('click',()=>show('scr-menu'));
+document.getElementById('quit').addEventListener('click',()=>{leaveNet();show('scr-menu');});
 document.getElementById('b-tomenu').addEventListener('click',()=>{document.getElementById('win').style.display='none';show('scr-menu');});
 document.getElementById('b-rematch').addEventListener('click',()=>{document.getElementById('win').style.display='none';startGame(G.players.map(p=>p.color),G.players.map(p=>p.bot));});
 // settings UI
