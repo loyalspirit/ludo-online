@@ -93,7 +93,7 @@ h1 i{font-style:normal;color:var(--red)}
 </div>
 
 <div id="scr-setup" class="scr">
-  <div class="shead"><button class="back" data-back="menu">&lsaquo; BACK</button><div class="stitle">SAME PHONE</div></div>
+  <div class="shead"><button class="back" data-back="menu">&lsaquo; BACK</button><div class="stitle" id="setup-title">SAME PHONE</div></div>
   <div class="btns">
     <button class="mbtn" data-n="2">2 PLAYERS<span>red vs yellow</span></button>
     <button class="mbtn" data-n="3">3 PLAYERS<span>red vs green vs yellow</span></button>
@@ -192,8 +192,8 @@ function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.remov
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,1600);}
 function buzz(){if(SET.vib&&navigator.vibrate)try{navigator.vibrate(25);}catch(e){}}
 
-function startGame(colors){
-  G={players:colors.map(c=>({color:c,tokens:[-1,-1,-1,-1]})),cur:0,phase:'roll',roll:null,sixes:0,over:false};
+function startGame(colors,bots){
+  G={players:colors.map((c,i)=>({color:c,tokens:[-1,-1,-1,-1],bot:!!(bots&&bots[i])})),cur:0,phase:'roll',roll:null,sixes:0,over:false};
   tkEls.forEach(arr=>arr.forEach(e=>e.remove()));
   tkEls=G.players.map((p,pi)=>p.tokens.map((t,ti)=>{
     const e=document.createElement('div');
@@ -209,6 +209,7 @@ function startGame(colors){
   updateTurn('ROLL THE DICE');
   buzz();
   render();
+  maybeBot();
 }
 
 function renderChips(){
@@ -216,7 +217,7 @@ function renderChips(){
   G.players.forEach((p,i)=>{
     const s=document.createElement('span');
     s.className='chip'+(i===G.cur?' act':'');
-    s.innerHTML='<i style="color:var(--'+p.color+')">&#9632;</i>P'+(i+1);
+    s.innerHTML='<i style="color:var(--'+p.color+')">&#9632;</i>'+(p.bot?'BOT':'P'+(i+1));
     chipsEl.appendChild(s);
   });
 }
@@ -287,7 +288,7 @@ function updateTurn(msg){
 }
 
 function doRoll(){
-  if(!G||G.over||G.phase!=='roll')return;
+  if(!G||G.over||G.phase!=='roll'||curP().bot)return;
   G.phase='rolling';diceEl.classList.add('off');
   const fin=()=>{const v=forcedRoll!=null?forcedRoll:(1+Math.floor(Math.random()*6));forcedRoll=null;onRoll(v);};
   if(Q()){fin();return;}
@@ -307,7 +308,7 @@ function onRoll(v){
   }
   if(!anyMovable()){
     updateTurn('NO MOVES');
-    const cont=()=>{if(v===6){G.phase='roll';diceEl.classList.remove('off');updateTurn('ROLL AGAIN');}else nextTurn();};
+    const cont=()=>{if(v===6){G.phase='roll';diceEl.classList.remove('off');updateTurn('ROLL AGAIN');maybeBot();}else nextTurn();};
     if(Q()){cont();return;}
     setTimeout(cont,1300);
     return;
@@ -315,6 +316,7 @@ function onRoll(v){
   G.phase='move';
   updateTurn('PICK A PIECE');
   render();
+  maybeBot();
 }
 
 function onTokenTap(pi,ti){
@@ -353,6 +355,7 @@ function onTokenTap(pi,ti){
     if(extra){G.phase='roll';diceEl.classList.remove('off');updateTurn(msg?msg+' - ROLL AGAIN':'ROLL AGAIN');}
     else nextTurn();
     render();
+    maybeBot();
   };
   if(Q())resolve();else setTimeout(resolve,320);
 }
@@ -365,23 +368,85 @@ function nextTurn(){
   updateTurn('ROLL THE DICE');
   buzz();
   render();
+  maybeBot();
+}
+
+// ---------- bots ----------
+let botTimer=null;
+function isBotTurn(){return G&&!G.over&&curP().bot;}
+function maybeBot(){
+  if(!isBotTurn())return;
+  clearTimeout(botTimer);
+  if(G.phase==='roll'){
+    updateTurn('THINKING...');
+    botTimer=setTimeout(()=>{if(!isBotTurn()||G.phase!=='roll')return;
+      const fin=()=>{const v=forcedRoll!=null?forcedRoll:(1+Math.floor(Math.random()*6));forcedRoll=null;onRoll(v);};
+      if(Q()){fin();}else{
+        G.phase='rolling';diceEl.classList.add('off');
+        let n=0;const iv=setInterval(()=>{setDiceFace(1+Math.floor(Math.random()*6));if(++n>=8){clearInterval(iv);fin();}},70);
+      }
+    },Q()?0:900);
+  }else if(G.phase==='move'){
+    botTimer=setTimeout(()=>{if(!isBotTurn()||G.phase!=='move')return;
+      onTokenTap(G.cur,botPick());
+    },Q()?0:750);
+  }
+}
+function hasEnemy(idx,me){
+  return G.players.some((op,opi)=>opi!==me&&op.tokens.some(ot=>ot>=0&&ot<=50&&(START_IDX[op.color]+ot)%52===idx));
+}
+function danger(idx,me){
+  if(SAFE.has(idx))return false;
+  return G.players.some((op,opi)=>{if(opi===me)return false;
+    return op.tokens.some(ot=>{if(ot<0||ot>50)return false;
+      const oi=(START_IDX[op.color]+ot)%52;
+      const d=(idx-oi+52)%52;
+      return d>=1&&d<=6;});});
+}
+function botPick(){
+  const p=curP(),me=G.cur,r=G.roll,diff=SET.bot;
+  const movable=p.tokens.map((t,ti)=>({t,ti})).filter(({ti})=>isMovable(ti));
+  if(diff==='EASY')return movable[Math.floor(Math.random()*movable.length)].ti;
+  const land=t=>t===-1?0:t+r;
+  // 1. finish a token
+  let m=movable.find(({t})=>t>=0&&land(t)===56);if(m)return m.ti;
+  // 2. capture
+  m=movable.find(({t})=>{const nt=land(t);return nt<=50&&!SAFE.has((START_IDX[p.color]+nt)%52)&&hasEnemy((START_IDX[p.color]+nt)%52,me);});
+  if(m)return m.ti;
+  // 3. leave yard
+  m=movable.find(({t})=>t===-1);if(m)return m.ti;
+  const out=movable.filter(({t})=>t>=0);
+  if(diff==='HARD'){
+    // 4. escape a threatened token
+    m=out.find(({t})=>{const ci=(START_IDX[p.color]+t)%52;return danger(ci,me)&&!danger((START_IDX[p.color]+land(t))%52,me);});
+    if(m)return m.ti;
+    // 5. prefer safe landings, most advanced first
+    const safe=out.filter(({t})=>!danger((START_IDX[p.color]+land(t))%52,me));
+    const pool=safe.length?safe:out;
+    pool.sort((a,b)=>b.t-a.t);return pool[0].ti;
+  }
+  // NORMAL: most advanced token
+  out.sort((a,b)=>b.t-a.t);
+  return (out.length?out:movable)[0].ti;
 }
 
 // ---------- wiring ----------
 diceEl.addEventListener('click',doRoll);
-document.getElementById('b-same').addEventListener('click',()=>show('scr-setup'));
+document.getElementById('b-same').addEventListener('click',()=>{setupMode='same';document.getElementById('setup-title').textContent='SAME PHONE';show('scr-setup');});
 document.getElementById('b-online').addEventListener('click',()=>toast('COMING SOON'));
-document.getElementById('b-bots').addEventListener('click',()=>toast('COMING SOON'));
+document.getElementById('b-bots').addEventListener('click',()=>{setupMode='bots';document.getElementById('setup-title').textContent='VS BOTS - '+SET.bot;show('scr-setup');});
 document.getElementById('b-settings').addEventListener('click',()=>show('scr-settings'));
 document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>show('scr-'+b.dataset.back)));
+let setupMode='same';
 document.querySelectorAll('#scr-setup [data-n]').forEach(b=>b.addEventListener('click',()=>{
   const n=+b.dataset.n;
   const colors=n===2?['red','yellow']:n===3?['red','green','yellow']:['red','green','yellow','blue'];
-  startGame(colors);
+  const bots=colors.map((_,i)=>setupMode==='bots'&&i>0);
+  startGame(colors,bots);
 }));
 document.getElementById('quit').addEventListener('click',()=>show('scr-menu'));
 document.getElementById('b-tomenu').addEventListener('click',()=>{document.getElementById('win').style.display='none';show('scr-menu');});
-document.getElementById('b-rematch').addEventListener('click',()=>{document.getElementById('win').style.display='none';startGame(G.players.map(p=>p.color));});
+document.getElementById('b-rematch').addEventListener('click',()=>{document.getElementById('win').style.display='none';startGame(G.players.map(p=>p.color),G.players.map(p=>p.bot));});
 // settings UI
 document.querySelectorAll('.tgl').forEach(t=>{
   const k=t.dataset.set;
@@ -399,7 +464,7 @@ document.querySelectorAll('.sel').forEach(s=>{
   });
 });
 // debug/testing hook
-window.__ludo={get G(){return G},force:v=>{forcedRoll=v},start:cs=>startGame(cs),render:()=>render(),tap:(pi,ti)=>onTokenTap(pi,ti)};
+window.__ludo={get G(){return G},force:v=>{forcedRoll=v},start:(cs,bs)=>startGame(cs,bs),render:()=>render(),tap:(pi,ti)=>onTokenTap(pi,ti)};
 </script>
 </body>
 </html>
