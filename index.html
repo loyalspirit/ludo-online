@@ -74,6 +74,16 @@ h1 i{font-style:normal;color:var(--red)}
 #scr-game.on{display:flex}
 #dice{margin-left:72px}
 #board{margin-top:0}
+#bwrap{position:relative;width:min(92vw,460px);margin:56px auto 56px}
+.corner{position:absolute;display:flex;align-items:center;gap:7px;background:#101014;border-radius:8px;padding:5px 9px 5px 5px;max-width:49%;box-shadow:3px 3px 0 rgba(0,0,0,.55),inset 2px 2px 0 rgba(255,255,255,.05),0 0 0 2px var(--cc)}
+.corner.r{flex-direction:row-reverse;padding:5px 5px 5px 9px}
+.corner.t{top:-52px}.corner.b{bottom:-52px}.corner.l{left:0}.corner.r{right:0}
+.corner .pav{width:34px;height:34px}
+.corner .pmeta{min-width:0}.corner.r .pmeta{align-items:flex-end}
+.corner .pname{font-size:17px;letter-spacing:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:92px}
+.corner .ptag{font-size:12px}
+.corner.act{box-shadow:3px 3px 0 rgba(0,0,0,.55),0 0 0 2px var(--cc),0 0 18px var(--cc)}
+.corner.dim{opacity:.55}
 #dice{width:66px;height:66px;border-radius:8px;background:linear-gradient(180deg,#17171b,#0b0b0e);box-shadow:0 8px 20px rgba(0,0,0,.7),0 0 0 2px #c09a33;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:11px;cursor:pointer}
 #dice.off{opacity:.55;cursor:default}
 #dice b{width:10px;height:10px;border-radius:2px;background:#e8e2d0;place-self:center}
@@ -190,7 +200,7 @@ h1 i{font-style:normal;color:var(--red)}
 <div id="scr-game" class="scr">
   <div class="prow" id="prow-top"></div>
   <div id="vs"><div class="chips" id="chips"></div><button id="quit">&#10005; MENU</button></div>
-  <div id="board"><div id="grid"></div><div id="center"></div></div>
+  <div id="bwrap"><div id="board"><div id="grid"></div><div id="center"></div></div></div>
   <div class="prow" id="prow-bot"></div>
   <div id="hud"><div id="turn"></div><div id="dice"></div></div>
 </div>
@@ -336,16 +346,35 @@ function nameOf(i){
   if(G.players[i]&&G.players[i].bot)return 'BOT';
   return (NET.names&&NET.names[i])||'FRIEND';
 }
+let cardKey='';
 function renderCards(){
-  const top=document.getElementById('prow-top'),bot=document.getElementById('prow-bot');
-  if(!NET.on||!G){top.style.display='none';bot.style.display='none';return;}
-  top.style.display='flex';bot.style.display='flex';
-  const me=NET.seat>=0?NET.seat:0,n=G.players.length,others=[];
-  for(let k=1;k<n;k++)others.push((me+k)%n);
-  top.innerHTML=others.map(i=>cardHTML(nameOf(i),G.players[i].bot?'bot':'friend',G.players[i].color,n>2)).join('')+(n>2?'':'<div></div>');
-  bot.innerHTML='<div></div>'+cardHTML(myName(),'you',G.players[me].color);
-  top.querySelectorAll('.pcard').forEach((el,k)=>el.classList.toggle('act',!G.over&&G.cur===others[k]));
-  bot.querySelector('.pcard').classList.toggle('act',!G.over&&G.cur===me);
+  const w=document.getElementById('bwrap');
+  if(!G){return;}
+  const info=G.players.map((p,i)=>{
+    let nm,tag;
+    if(NET.on){nm=i===NET.seat?myName():nameOf(i);tag=i===NET.seat?'you':(p.bot?'bot':'player');}
+    else{nm=p.bot?'BOT':'P'+(i+1);tag=p.bot?'bot':'player';}
+    return {nm:nm.toUpperCase(),tag,color:p.color};
+  });
+  const key=JSON.stringify(info);
+  if(key!==cardKey||!w.querySelector('.corner')){
+    cardKey=key;
+    w.querySelectorAll('.corner').forEach(e=>e.remove());
+    info.forEach((o,i)=>{
+      const yo=YARD_ORIGIN[o.color];
+      const e=document.createElement('div');
+      e.className='corner '+(yo[1]>0?'b':'t')+' '+(yo[0]>0?'r':'l');
+      e.dataset.i=i;e.style.setProperty('--cc',COLHEX[o.color]);
+      const img=document.createElement('img');img.className='pav';img.src=avatarURL(o.nm,COLHEX[o.color]);
+      const m=document.createElement('div');m.className='pmeta';
+      const a=document.createElement('span');a.className='pname';a.textContent=o.nm;
+      const b=document.createElement('span');b.className='ptag';b.textContent=o.tag;
+      m.appendChild(a);m.appendChild(b);e.appendChild(img);e.appendChild(m);
+      w.appendChild(e);
+    });
+  }
+  w.querySelectorAll('.corner').forEach(e=>e.classList.toggle('act',!G.over&&+e.dataset.i===G.cur));
+  document.getElementById('prow-top').style.display='none';document.getElementById('prow-bot').style.display='none';
 }
 
 
@@ -393,7 +422,8 @@ function render(){
     const movable=G.phase==='move'&&it.pi===G.cur&&isMovable(it.ti)&&(!NET.on||myTurnNet());
     e.classList.toggle('can',movable);
   });
-  if(NET.on){netLabel();diceGate();renderCards();}
+  if(NET.on){netLabel();diceGate();}
+  renderCards();
 }
 
 function isMovable(ti){
