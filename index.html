@@ -23,9 +23,10 @@ h1 i{font-style:normal;color:var(--red)}
 .c{position:relative;background:var(--cell);box-shadow:inset 0 0 0 .5px #232329}
 .c.yard{background:#0a0a0d;box-shadow:none}
 .c.home.red{background:var(--red)}.c.home.green{background:var(--green)}.c.home.yellow{background:var(--yellow)}.c.home.blue{background:var(--blue)}
-.c.start.red{background:var(--red)}.c.start.green{background:var(--green)}.c.start.yellow{background:var(--yellow)}.c.start.blue{background:var(--blue)}
-.c.home::after,.c.start::after{content:"";position:absolute;inset:0;box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -2px 0 rgba(0,0,0,.35)}
-.c.safe::after{content:"\2605";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:rgba(232,226,208,.6)}
+.c.start{background-size:100% 100%;image-rendering:pixelated;background-repeat:no-repeat}
+.c.start.red{background-image:var(--st-red)}.c.start.green{background-image:var(--st-green)}.c.start.yellow{background-image:var(--st-yellow)}.c.start.blue{background-image:var(--st-blue)}
+.c.home::after{content:"";position:absolute;inset:0;box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -2px 0 rgba(0,0,0,.35)}
+.c.safe::after{content:"";position:absolute;inset:14% 12%;background:var(--house) center/contain no-repeat;image-rendering:pixelated}
 #center{position:absolute;left:40%;top:40%;width:20%;aspect-ratio:1;background:conic-gradient(from -45deg,var(--green) 0 90deg,var(--yellow) 90deg 180deg,var(--blue) 180deg 270deg,var(--red) 270deg 360deg);pointer-events:none}
 #center::after{content:"";position:absolute;left:50%;top:50%;width:26%;aspect-ratio:1;transform:translate(-50%,-50%);background:#0a0a0d;border-radius:50%;box-shadow:0 0 0 2px rgba(232,226,208,.2)}
 .yardbox{position:absolute;width:40%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;pointer-events:none}
@@ -159,7 +160,7 @@ h1 i{font-style:normal;color:var(--red)}
     <div class="row"><div><div class="lab">CHAT</div><div class="sub2">messages in online games</div></div><div class="tgl" data-set="chat"><div class="knob"></div></div></div>
     <div class="row"><div><div class="lab">LEAVING HOME</div><div class="sub2">rule for new games</div></div><div class="sel" data-set="rstart"><b>&lsaquo;</b><u>6 TO LEAVE</u><b>&rsaquo;</b></div></div>
     <div class="row"><div><div class="lab">EXTRA TURN</div></div><div class="sel" data-set="rextra"><b>&lsaquo;</b><u>6</u><b>&rsaquo;</b></div></div>
-    <div class="row"><div><div class="lab">SAFE CELLS</div><div class="sub2">stars and start cells</div></div><div class="sel" data-set="rsafe"><b>&lsaquo;</b><u>ON</u><b>&rsaquo;</b></div></div>
+    <div class="row"><div><div class="lab">SAFE CELLS</div><div class="sub2">safe houses and start cells</div></div><div class="sel" data-set="rsafe"><b>&lsaquo;</b><u>ON</u><b>&rsaquo;</b></div></div>
     <div class="row"><div><div class="lab">STATS</div><div class="sub2">wins, games, captures</div></div><button class="back" id="b-stats">VIEW</button></div>
     <div class="row"><div><div class="lab">SOUND FX</div><div class="sub2">dice, moves, captures</div></div><div class="tgl" data-set="fx"><div class="knob"></div></div></div>
     <div class="row"><div><div class="lab">MUSIC</div><div class="sub2">8-bit loop in menus</div></div><div class="tgl" data-set="music"><div class="knob"></div></div></div>
@@ -237,6 +238,24 @@ try{const s=JSON.parse(localStorage.getItem('ludo-set'));if(s)SET={...DEFSET,...
 function saveSet(){try{localStorage.setItem('ludo-set',JSON.stringify(SET));}catch(e){}}
 
 // ---------- board render ----------
+// pixel art tiles: safe house + start gems
+(function(){
+  const H=['...XX...','..XXXX..','.XXXXXX.','XXXXXXXX','.XXXXXX.','.XX..XX.','.XX..XX.','.XX..XX.'];
+  const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');
+  H.forEach((row,r)=>{for(let k=0;k<8;k++)if(row[k]==='X'){x.fillStyle=(r>=3&&k>=6)?'rgba(150,145,125,.8)':'rgba(232,226,208,.85)';x.fillRect(k,r,1,1);}});
+  x.fillStyle='rgba(255,255,255,.95)';x.fillRect(3,0,1,1);x.fillRect(2,1,1,1);
+  document.documentElement.style.setProperty('--house','url('+c.toDataURL()+')');
+  const COL={red:[179,36,48],green:[58,122,84],yellow:[192,154,51],blue:[58,95,143]};
+  for(const[name,[R,G,B]]of Object.entries(COL)){
+    const S=12,cv=document.createElement('canvas');cv.width=cv.height=S;const q=cv.getContext('2d');
+    q.fillStyle='rgb('+Math.round(R*.4+10)+','+Math.round(G*.4+10)+','+Math.round(B*.4+10)+')';q.fillRect(0,0,S,S);
+    q.fillStyle='rgb('+R+','+G+','+B+')';
+    q.fillRect(0,0,S,1);q.fillRect(0,S-1,S,1);q.fillRect(0,0,1,S);q.fillRect(S-1,0,1,S);
+    for(let r=1;r<S-1;r++)for(let k=1;k<S-1;k++){const d=Math.abs(r-5.5)+Math.abs(k-5.5);if(d<=5){q.fillStyle=d<=2.5?'rgb('+R+','+G+','+B+')':'rgb('+Math.round(R*.85)+','+Math.round(G*.85)+','+Math.round(B*.85)+')';q.fillRect(k,r,1,1);}}
+    q.fillStyle='rgba(255,255,255,.55)';q.fillRect(4,3,1,1);q.fillRect(3,4,1,1);
+    document.documentElement.style.setProperty('--st-'+name,'url('+cv.toDataURL()+')');
+  }
+})();
 const grid=document.getElementById('grid');
 (function(){
   const SAFECELLS=new Set(['6,1','1,8','8,13','13,6','2,6','6,12','12,8','8,2']);
@@ -445,11 +464,20 @@ function updateTurn(msg){
   turnEl.innerHTML='<b style="color:var(--'+p.color+')">P'+(G.cur+1)+' &middot; '+COLNAME[p.color]+'</b>&nbsp;&nbsp;'+msg;
 }
 
+let netAnim=null,netAnimTo=null;
+function startNetDice(){
+  if(netAnim)return;
+  if(SET.fx)SFX.roll();diceEl.classList.add('off');
+  netAnim=setInterval(()=>setDiceFace(1+Math.floor(Math.random()*6)),70);
+  netAnimTo=setTimeout(()=>{stopNetDice();if(G&&G.roll)setDiceFace(G.roll);},2500);
+}
+function stopNetDice(){const was=!!netAnim;if(netAnim)clearInterval(netAnim);clearTimeout(netAnimTo);netAnim=null;return was;}
 function doRoll(fromNet){
   if(!G||G.over||G.phase!=='roll'||curP().bot)return;
-  if(NET.on&&!fromNet){if(!myTurnNet())return;if(!NET.host){netSend({t:'roll'});return;}}
+  if(NET.on&&!fromNet){if(!myTurnNet())return;if(!NET.host){netSend({t:'roll'});startNetDice();return;}}
   SFX.roll();
   G.phase='rolling';diceEl.classList.add('off');
+  if(NET.on&&NET.host)netSync();
   const fin=()=>{const v=forcedRoll!=null?forcedRoll:(1+Math.floor(Math.random()*6));forcedRoll=null;onRoll(v);};
   if(Q()){fin();return;}
   let n=0;
@@ -686,6 +714,7 @@ function maybeBot(){
       SFX.roll();
       if(Q()){fin();}else{
         G.phase='rolling';diceEl.classList.add('off');
+        if(NET.on&&NET.host)netSync();
         let n=0;const iv=setInterval(()=>{setDiceFace(1+Math.floor(Math.random()*6));if(++n>=8){clearInterval(iv);fin();}},70);
       }
     },Q()?0:900);
@@ -738,7 +767,7 @@ const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mq
 const MQC=['https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js','https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js'];
 const CID=Math.random().toString(36).slice(2,8);
 let clients=[],topic='',seenIds=new Set();
-function newNet(){return{on:false,host:false,conn:false,lastPeer:0,size:2,peers:[],seat:-1,names:[],started:false,hb:null,wd:null,resumed:false};}
+function newNet(){return{on:false,host:false,conn:false,lastPeer:0,size:2,peers:[],seat:-1,names:[],started:false,seq:0,lastQ:0,hb:null,wd:null,resumed:false};}
 let NET=newNet();
 let PID=Math.random().toString(36).slice(2,8);
 let NETSIZE=2;
@@ -747,7 +776,7 @@ function namesList(){const a=[];if(!G)return a;G.players.forEach((p,i)=>{if(i===
 function updateRoomView(){const nm=[myName()].concat(NET.peers.map(x=>x.name));document.getElementById('rwait').textContent='waiting for players ('+(NET.peers.length+1)+'/'+NET.size+') - '+nm.join(', ');}
 function loadMqtt(i,done){if(window.mqtt)return done(true);if(i>=MQC.length)return done(false);const sc=document.createElement('script');sc.src=MQC[i];sc.onload=()=>done(!!window.mqtt);sc.onerror=()=>loadMqtt(i+1,done);document.head.appendChild(sc);}
 function netSend(o){o.f=CID;o.p=PID;o.s=NET.seat;o.id=Math.random().toString(36).slice(2,8);const st=JSON.stringify(o);clients.forEach(c=>{try{if(c.connected)c.publish(topic,st,{qos:0});}catch(e){}});}
-function snap(){const sm={};NET.peers.forEach(x=>{sm[x.pid]=x.seat;});return{players:G.players.map(p=>({color:p.color,tokens:p.tokens.slice(),bot:!!p.bot})),cur:G.cur,phase:G.phase,roll:G.roll,sixes:G.sixes,over:G.over,win:G.over?G.players[G.cur].color:null,r:RULES,sm:sm,nm:namesList()};}
+function snap(){const sm={};NET.peers.forEach(x=>{sm[x.pid]=x.seat;});return{players:G.players.map(p=>({color:p.color,tokens:p.tokens.slice(),bot:!!p.bot})),cur:G.cur,phase:G.phase,roll:G.roll,sixes:G.sixes,over:G.over,win:G.over?G.players[G.cur].color:null,r:RULES,sm:sm,nm:namesList(),q:(NET.seq=Math.max(NET.seq+1,Date.now()))};}
 function netSync(){if(NET.on&&NET.host&&G){netSend({t:'state',g:snap(),n:myName()});saveRoom();}}
 function myColor(){return (G&&G.players[NET.seat])?G.players[NET.seat].color:'red';}
 function myTurnNet(){return !!G&&NET.seat>=0&&G.cur===NET.seat;}
@@ -834,6 +863,8 @@ function onNet(m){
   if(m.t==='lobby'&&!NET.host&&!G&&m.s===0){document.getElementById('ol-status').textContent='joined! waiting for players ('+m.c+'/'+m.z+')';return;}
   if(m.t==='state'&&!NET.host&&m.s===0){
     if(m.g.sm&&m.g.sm[PID]==null)return;
+    if(m.g.q&&m.g.q<=NET.lastQ)return;
+    if(m.g.q)NET.lastQ=m.g.q;
     if(m.g.sm)NET.seat=m.g.sm[PID];
     applyNet(m.g);saveRoom();return;
   }
@@ -866,8 +897,8 @@ function applyNet(g){
   if(g.nm)NET.names=g.nm;
   if(first){show('scr-game');NET.conn=true;makeTokens();chatGate();}
   if(oldTok&&!first&&!NET.host&&oldCur===NET.seat){g.players.forEach((q,pi)=>{if(pi===NET.seat||!oldTok[pi])return;q.tokens.forEach((t,i)=>{if(oldTok[pi][i]>=0&&oldTok[pi][i]<=50&&t===-1)statCap();});});}
-  if(newRoll){SFX.roll();}
-  if(g.roll!=null)setDiceFace(g.roll);
+  if(g.phase==='rolling'&&!NET.host){startNetDice();}
+  else{const was=stopNetDice();if(newRoll&&!was)SFX.roll();if(g.roll!=null)setDiceFace(g.roll);}
   diceEl.classList.toggle('off',!(g.phase==='roll'&&myTurnNet()));
   renderChips();render();netLabel();renderCards();
   if(g.over){
