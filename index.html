@@ -41,6 +41,7 @@ h1 i{font-style:normal;color:var(--red)}
 /* menu gear + centering */
 #scr-menu{position:relative;min-height:100vh;justify-content:center}
 #scr-menu .top{position:absolute;top:14px;left:0;right:0}
+#hubl{position:absolute;left:14px;top:18px;z-index:5;font:16px VT323,monospace;letter-spacing:2px;color:var(--dim,#8a8a8a);text-decoration:none;border:1px solid #333;padding:4px 8px;border-radius:6px}
 #scr-menu .btns{margin-top:0}
 #scr-menu .foot{position:absolute;bottom:18px;left:0;right:0;text-align:center;margin-top:0}
 #gear{position:absolute;top:16px;right:16px;z-index:5;width:46px;height:46px;background:#141419;border:none;border-radius:6px;box-shadow:3px 3px 0 rgba(0,0,0,.5),inset 2px 2px 0 rgba(255,255,255,.06),inset -2px -2px 0 rgba(0,0,0,.4),0 0 0 1px var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -134,6 +135,7 @@ h1 i{font-style:normal;color:var(--red)}
 
 <div id="scr-menu" class="scr on">
   <button id="gear" title="SETTINGS"></button>
+  <a id="hubl" href="../games/">&lsaquo; GAMES</a>
   <div class="top"><h1>LU<i>D</i>O</h1><div class="sub">a game of kings &middot; 2-4 players</div></div>
   <div class="btns">
     <button class="mbtn primary" id="b-online"><em>ONLINE</em><span>play a friend on another phone</span></button>
@@ -343,7 +345,7 @@ function renderChips(){
 function curP(){return G.players[G.cur];}
 // ---------- profiles ----------
 const PROF={name:(localStorage.getItem('ludo_name')||'').slice(0,12)};
-function myName(){return PROF.name.trim()||'PLAYER';}
+function myName(){return PROF.name.trim()||(NET&&NET.on?(NET.host?'HOST':'GUEST'):'PLAYER');}
 function hashName(n){let h=7;for(let i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))&0x7fffffff;return h;}
 function avatarURL(name,color){
   const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');
@@ -960,7 +962,7 @@ document.getElementById('b-join').addEventListener('click',()=>{
 document.getElementById('b-cancelroom').addEventListener('click',()=>{clearRoom();leaveNet();show('scr-online');document.getElementById('roomview').style.display='none';document.getElementById('ol-btns').style.display='flex';});
 document.getElementById('b-bots').addEventListener('click',()=>{setupMode='bots';document.getElementById('setup-title').textContent='VS BOTS - '+SET.bot;show('scr-setup');});
 // pixel gear icon
-(function(){const G=['.XX..XX.','XXXXXXX.','XX...XXX','X..X..XX','XX..X..X','XXX...XX','.XXXXXXX','.XX..XX.'];
+(function(){const G=['...XX...','.X.XX.X.','..XXXX..','XXX..XXX','XXX..XXX','..XXXX..','.X.XX.X.','...XX...'];
 const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.fillStyle='#e8e2d0';
 G.forEach((row,r)=>{for(let col=0;col<8;col++)if(row[col]==='X')x.fillRect(col,r,1,1);});
 document.getElementById('gear').appendChild(c);})();
@@ -974,7 +976,7 @@ document.querySelectorAll('#scr-setup [data-n]').forEach(b=>b.addEventListener('
   const bots=colors.map((_,i)=>setupMode==='bots'&&i>0);
   startGame(colors,bots);
 }));
-document.getElementById('quit').addEventListener('click',()=>{if(NET.on)clearRoom();leaveNet();show('scr-menu');});
+document.getElementById('quit').addEventListener('click',()=>{if(G&&!G.over&&!confirm('LEAVE THE GAME?'))return;if(NET.on)clearRoom();leaveNet();show('scr-menu');});
 document.getElementById('b-tomenu').addEventListener('click',()=>{document.getElementById('win').style.display='none';show('scr-menu');});
 document.getElementById('b-rematch').addEventListener('click',()=>{document.getElementById('win').style.display='none';startGame(G.players.map(p=>p.color),G.players.map(p=>p.bot));});
 // settings UI
