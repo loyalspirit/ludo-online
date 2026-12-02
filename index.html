@@ -737,10 +737,73 @@ function danger(idx,me){
       const d=(idx-oi+52)%52;
       return d>=1&&d<=6;});});
 }
+// HARD bot: scores every legal move (finish, capture, safety, threats, progress)
+function hardThreat(idx,me){
+  // chance-weighted number of enemy tokens that could land on this cell next turn
+  if(isSafe(idx))return 0;
+  let th=0;
+  G.players.forEach((op,opi)=>{if(opi===me)return;
+    const seen=new Set();
+    op.tokens.forEach(ot=>{
+      if(ot>=0&&ot<=50){
+        const oi=(START_IDX[op.color]+ot)%52,d=(idx-oi+52)%52;
+        if(d>=1&&d<=6&&ot+d<=50&&!seen.has(d)){seen.add(d);th+=(d===6?1.3:1);}
+      }else if(ot===-1&&(START_IDX[op.color]===idx)){th+=RULES.s?0.8:1.5;}
+    });
+  });
+  return Math.min(th,2.5);
+}
+const W={y0:420,y1:260,y2:150,pg:0.6,esc:4.5,risk:5.5,thr:3,cap:700,capv:10,safe:25};
+function hardPick(movable,p,me,r){
+  const val=t=>t+6; // what losing a token at progress t costs
+  let best=null,bs=-1e9;
+  movable.forEach(({t,ti})=>{
+    const nt=t===-1?0:t+r;
+    let s=0;
+    const ci=t>=0&&t<=50?(START_IDX[p.color]+t)%52:-1;
+    const ni=nt<=50?(START_IDX[p.color]+nt)%52:-1;
+    if(nt===56){s+=900;}
+    // capture
+    if(ni>=0&&!isSafe(ni)){
+      G.players.forEach((op,opi)=>{if(opi===me)return;
+        op.tokens.forEach(ot=>{if(ot>=0&&ot<=50&&(START_IDX[op.color]+ot)%52===ni)s+=W.cap+val(ot)*W.capv;});});
+    }
+    // leaving the yard
+    if(t===-1){
+      const live=p.tokens.filter(x=>x>=0&&x<56).length;
+      s+=live===0?W.y0:(live===1?W.y1:W.y2);
+    }
+    // progress
+    s+=nt*W.pg;
+    if(nt>=51&&t<51)s+=40;               // reaching the safe home column
+    if(nt<=50&&nt>=48)s-=0;               // nothing special
+    // safety now vs after the move
+    const before=ci>=0?hardThreat(ci,me):0;
+    const after=ni>=0?hardThreat(ni,me):0;
+    s+=before*val(t)*W.esc;                 // moving a threatened token away is worth it
+    s-=after*val(nt)*W.risk;                 // moving into danger costs
+    if(ni>=0&&isSafe(ni)&&t>=0)s+=W.safe;     // landing on a safe cell
+    // threatening enemies: stand 1-6 cells in front of enemy tokens we could hit next
+    if(ni>=0&&!isSafe(ni)){
+      G.players.forEach((op,opi)=>{if(opi===me)return;
+        op.tokens.forEach(ot=>{if(ot>=0&&ot<=50){
+          const oi=(START_IDX[op.color]+ot)%52,d=(oi-ni+52)%52;
+          if(d>=1&&d<=6&&nt+d<=50&&!isSafe(oi))s+=W.thr+ot*0.25;}});});
+    }
+    // if the destination is behind other enemy tokens it chases them; if the move leaves another of my tokens alone, mild penalty
+    if(ci>=0&&before===0&&after===0)s+=2;
+    // don't strand a token right next to home
+    if(t>=0&&nt===56-0)s+=0;
+    s+=Math.random()*0.01;
+    if(s>bs){bs=s;best=ti;}
+  });
+  return best;
+}
 function botPick(){
   const p=curP(),me=G.cur,r=G.roll,diff=SET.bot;
   const movable=p.tokens.map((t,ti)=>({t,ti})).filter(({ti})=>isMovable(ti));
   if(diff==='EASY')return movable[Math.floor(Math.random()*movable.length)].ti;
+  if(diff==='HARD')return hardPick(movable,p,me,r);
   const land=t=>t===-1?0:t+r;
   // 1. finish a token
   let m=movable.find(({t})=>t>=0&&land(t)===56);if(m)return m.ti;
@@ -759,7 +822,12 @@ function botPick(){
     const pool=safe.length?safe:out;
     pool.sort((a,b)=>b.t-a.t);return pool[0].ti;
   }
-  // NORMAL: most advanced token
+  // NORMAL: plays like a casual human - sometimes notices danger, sometimes just goes with the front piece
+  if(Math.random()<0.6){
+    m=out.find(({t})=>{const ci=(START_IDX[p.color]+t)%52;return danger(ci,me)&&!danger((START_IDX[p.color]+land(t))%52,me);});
+    if(m)return m.ti;
+  }
+  if(out.length>1&&Math.random()<0.15)return out[Math.floor(Math.random()*out.length)].ti;
   out.sort((a,b)=>b.t-a.t);
   return (out.length?out:movable)[0].ti;
 }
